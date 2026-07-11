@@ -15,7 +15,9 @@ burbot-contracts = { workspace = true }
 burbot-persistence = { workspace = true }
 burbot-telemetry = { workspace = true }
 
+[dependency-groups]
+test = ["httpx==0.28.1", "pytest==8.4.1"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
-

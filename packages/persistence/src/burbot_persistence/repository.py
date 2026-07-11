@@ -172,3 +172,84 @@ class JobRepository:
                 .with_for_update(skip_locked=True)
             )
         )
+
+    def get_job(self, job_id: UUID) -> Job | None:
+        return self.session.get(Job, job_id)
+
+    def pending_intents(self, *, job_id: UUID, now: datetime) -> list[DispatchIntent]:
+        return list(
+            self.session.scalars(
+                select(DispatchIntent)
+                .where(
+                    DispatchIntent.job_id == job_id,
+                    DispatchIntent.delivered_at.is_(None),
+                    DispatchIntent.available_at <= now,
+                )
+                .order_by(DispatchIntent.created_at)
+            )
+        )
+
+    def mark_intent_delivered(self, intent_id: UUID, *, now: datetime) -> bool:
+        return (
+            self.session.execute(
+                update(DispatchIntent)
+                .where(DispatchIntent.id == intent_id, DispatchIntent.delivered_at.is_(None))
+                .values(
+                    delivered_at=now,
+                    delivery_attempts=DispatchIntent.delivery_attempts + 1,
+                    last_delivery_error=None,
+                )
+            ).rowcount
+            == 1
+        )
+
+    def record_intent_failure(self, intent_id: UUID, *, summary: str) -> None:
+        self.session.execute(
+            update(DispatchIntent)
+            .where(DispatchIntent.id == intent_id, DispatchIntent.delivered_at.is_(None))
+            .values(
+                delivery_attempts=DispatchIntent.delivery_attempts + 1,
+                last_delivery_error=summary[:500],
+            )
+        )
+
+    def create_replay_intent(self, *, job_id: UUID, now: datetime) -> DispatchIntent:
+        job = self.session.get(Job, job_id)
+        if job is None:
+            raise LookupError("job not found")
+        execution = self.session.scalar(
+            select(StageExecution)
+            .join(Document)
+            .where(
+                Document.job_id == job_id,
+                StageExecution.status == "failed",
+            )
+            .order_by(StageExecution.updated_at)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        )
+        if execution is None:
+            raise InvalidTransitionError("job has no failed stage eligible for replay")
+        execution.status = "queued"
+        execution.next_attempt_at = None
+        execution.version += 1
+        intent = DispatchIntent(
+            job_id=job_id,
+            document_id=execution.document_id,
+            logical_key=(f"execution:{execution.id}:replay:{execution.attempt_count + 1}"),
+            task_name=(
+                "burbot.ingest_document"
+                if execution.stage == "ingest"
+                else "burbot.enrich_document"
+            ),
+            destination_queue=execution.stage,
+            envelope={
+                "job_id": str(job_id),
+                "document_id": str(execution.document_id),
+                "stage": execution.stage,
+            },
+            available_at=now,
+        )
+        self.session.add(intent)
+        self.session.flush()
+        return intent
