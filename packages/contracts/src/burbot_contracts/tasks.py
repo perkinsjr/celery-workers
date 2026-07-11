@@ -19,8 +19,7 @@ class CorrelationContext(BaseModel):
 
     correlation_id: UUID
     traceparent: (
-        Annotated[str, StringConstraints(pattern=r"^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$")]
-        | None
+        Annotated[str, StringConstraints(pattern=r"^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$")] | None
     ) = None
 
 

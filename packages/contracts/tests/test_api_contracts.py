@@ -58,4 +58,3 @@ def test_duplicate_external_ids_are_rejected() -> None:
                 "documents": [document(1), document(1)],
             }
         )
-

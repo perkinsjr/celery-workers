@@ -88,4 +88,3 @@ class JobProgress(BaseModel):
     completed_documents: int = Field(ge=0)
     failed_documents: int = Field(ge=0)
     documents: list[DocumentProgress]
-

@@ -1,0 +1,51 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: astral-sh/setup-uv@v6
+        with: {version: "0.8.8", enable-cache: true}
+      - run: uv sync --all-packages --locked
+      - run: make check
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.5-bookworm
+        env: {POSTGRES_DB: burbot, POSTGRES_USER: burbot, POSTGRES_PASSWORD: burbot}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U burbot -d burbot"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7.4.5-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      BURBOT_ENVIRONMENT: test
+      BURBOT_DATABASE_URL: postgresql+psycopg://burbot:burbot@localhost:5432/burbot
+      BURBOT_BROKER_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: astral-sh/setup-uv@v6
+        with: {version: "0.8.8", enable-cache: true}
+      - run: uv sync --all-packages --locked
+      - run: uv run alembic upgrade head
+      - run: uv run pytest tests/integration tests/e2e
+

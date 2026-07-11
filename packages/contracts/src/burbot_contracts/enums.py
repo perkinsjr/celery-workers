@@ -34,4 +34,3 @@ class FailureMode(StrEnum):
     PERMANENT = "permanent"
     SLOW = "slow"
     WORKER_LOSS = "worker_loss"
-

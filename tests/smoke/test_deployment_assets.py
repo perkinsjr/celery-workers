@@ -51,4 +51,3 @@ def test_kubernetes_base_has_independent_hardened_roles_and_external_dependencie
     assert "kind: StatefulSet" not in manifests
     assert "name: postgres" not in manifests
     assert "name: redis" not in manifests
-

@@ -35,7 +35,20 @@ select = ["E", "F", "I", "B", "UP", "RUF"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["burbot_contracts"]
-mypy_path = ["packages/contracts/src"]
+packages = [
+  "burbot_api",
+  "burbot_contracts",
+  "burbot_persistence",
+  "burbot_processing",
+  "burbot_telemetry",
+  "burbot_workers",
+]
+mypy_path = [
+  "apps/api/src",
+  "packages/contracts/src",
+  "packages/persistence/src",
+  "packages/processing/src",
+  "packages/telemetry/src",
+  "workers/src",
+]
 plugins = ["pydantic.mypy"]
-

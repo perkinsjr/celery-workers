@@ -33,4 +33,3 @@ def test_unsupported_task_schema_version_is_rejected() -> None:
 def test_unknown_task_name_is_rejected() -> None:
     with pytest.raises(ValidationError):
         TaskEnvelope.model_validate(envelope(task_name="burbot.unregistered"))
-
