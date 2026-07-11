@@ -2,6 +2,7 @@ from burbot_contracts import Settings
 from celery import Celery  # type: ignore[import-untyped]
 
 from .routing import TASK_QUEUES, TASK_ROUTES
+from .schedules import BEAT_SCHEDULE
 
 
 def create_celery_app(settings: Settings | None = None) -> Celery:
@@ -23,6 +24,7 @@ def create_celery_app(settings: Settings | None = None) -> Celery:
         task_send_sent_event=True,
         worker_send_task_events=True,
         timezone="UTC",
+        beat_schedule=BEAT_SCHEDULE,
         imports=("burbot_workers.tasks.pipeline", "burbot_workers.tasks.maintenance"),
     )
     return app

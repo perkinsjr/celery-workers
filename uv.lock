@@ -78,6 +78,7 @@ dependencies = [
     { name = "burbot-contracts" },
     { name = "burbot-persistence" },
     { name = "burbot-telemetry" },
+    { name = "celery", extra = ["redis"] },
     { name = "fastapi" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -93,6 +94,7 @@ requires-dist = [
     { name = "burbot-contracts", editable = "packages/contracts" },
     { name = "burbot-persistence", editable = "packages/persistence" },
     { name = "burbot-telemetry", editable = "packages/telemetry" },
+    { name = "celery", extras = ["redis"], specifier = "==5.5.3" },
     { name = "fastapi", specifier = "==0.116.1" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.35.0" },
 ]

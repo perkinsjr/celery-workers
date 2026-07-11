@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: burbot-ingest}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: ingest}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: ingest}}
+    spec:
+      terminationGracePeriodSeconds: 400
+      containers:
+        - name: worker
+          image: ghcr.io/example/burbot:0.1.0
+          env: [{name: BURBOT_ROLE, value: ingest}, {name: BURBOT_SERVICE_NAME, value: burbot-ingest}]
+          envFrom: [{configMapRef: {name: burbot-config}}, {secretRef: {name: burbot-secrets}}]
+          livenessProbe: {exec: {command: [python, -c, "import os; os.kill(1, 0)"]}, periodSeconds: 20}
+          resources: {requests: {cpu: 200m, memory: 256Mi}, limits: {cpu: "1", memory: 1Gi}}
+          securityContext:
+            {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: burbot-enrichment}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: enrichment}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: enrichment}}
+    spec:
+      terminationGracePeriodSeconds: 400
+      containers:
+        - name: worker
+          image: ghcr.io/example/burbot:0.1.0
+          env: [{name: BURBOT_ROLE, value: enrichment}, {name: BURBOT_SERVICE_NAME, value: burbot-enrichment}]
+          envFrom: [{configMapRef: {name: burbot-config}}, {secretRef: {name: burbot-secrets}}]
+          livenessProbe: {exec: {command: [python, -c, "import os; os.kill(1, 0)"]}, periodSeconds: 20}
+          resources: {requests: {cpu: 300m, memory: 256Mi}, limits: {cpu: "2", memory: 1Gi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: burbot-maintenance}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: maintenance}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: maintenance}}
+    spec:
+      terminationGracePeriodSeconds: 400
+      containers:
+        - name: worker
+          image: ghcr.io/example/burbot:0.1.0
+          env: [{name: BURBOT_ROLE, value: maintenance}, {name: BURBOT_SERVICE_NAME, value: burbot-maintenance}]
+          envFrom: [{configMapRef: {name: burbot-config}}, {secretRef: {name: burbot-secrets}}]
+          livenessProbe: {exec: {command: [python, -c, "import os; os.kill(1, 0)"]}, periodSeconds: 20}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 512Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}

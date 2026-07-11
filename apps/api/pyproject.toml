@@ -6,6 +6,7 @@ dependencies = [
   "burbot-contracts",
   "burbot-persistence",
   "burbot-telemetry",
+  "celery[redis]==5.5.3",
   "fastapi==0.116.1",
   "uvicorn[standard]==0.35.0",
 ]
