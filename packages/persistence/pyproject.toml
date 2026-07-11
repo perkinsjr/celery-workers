@@ -1,0 +1,17 @@
+[project]
+name = "burbot-persistence"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "burbot-contracts",
+  "psycopg[binary]==3.2.9",
+  "sqlalchemy==2.0.42",
+]
+
+[tool.uv.sources]
+burbot-contracts = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+

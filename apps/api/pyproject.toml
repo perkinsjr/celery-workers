@@ -1,0 +1,21 @@
+[project]
+name = "burbot-api"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "burbot-contracts",
+  "burbot-persistence",
+  "burbot-telemetry",
+  "fastapi==0.116.1",
+  "uvicorn[standard]==0.35.0",
+]
+
+[tool.uv.sources]
+burbot-contracts = { workspace = true }
+burbot-persistence = { workspace = true }
+burbot-telemetry = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+

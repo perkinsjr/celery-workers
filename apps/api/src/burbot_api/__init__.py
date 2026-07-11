@@ -1,0 +1,2 @@
+"""Burbot HTTP API."""
+

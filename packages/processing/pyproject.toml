@@ -1,0 +1,13 @@
+[project]
+name = "burbot-processing"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["burbot-contracts"]
+
+[tool.uv.sources]
+burbot-contracts = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+

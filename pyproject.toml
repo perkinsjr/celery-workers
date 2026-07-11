@@ -1,0 +1,41 @@
+[project]
+name = "burbot-monorepo"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.uv.workspace]
+members = [
+  "apps/api",
+  "packages/contracts",
+  "packages/persistence",
+  "packages/processing",
+  "packages/telemetry",
+  "workers",
+]
+
+[dependency-groups]
+dev = [
+  "mypy==1.17.1",
+  "pytest==8.4.1",
+  "pytest-cov==6.2.1",
+  "ruff==0.12.7",
+]
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers --strict-config"
+testpaths = ["apps", "packages", "workers", "tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["burbot_contracts"]
+mypy_path = ["packages/contracts/src"]
+plugins = ["pydantic.mypy"]
+
