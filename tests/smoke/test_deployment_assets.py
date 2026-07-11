@@ -9,6 +9,8 @@ def test_container_is_multi_stage_non_root_and_exec_driven() -> None:
 
     assert dockerfile.count("FROM ") >= 3
     assert "USER 10001:10001" in dockerfile
+    for workspace in ("apps", "packages", "workers"):
+        assert f"/app/{workspace} /app/{workspace}" in dockerfile
     assert 'ENTRYPOINT ["/usr/local/bin/burbot-entrypoint"]' in dockerfile
     for role in ("api", "ingest", "enrichment", "maintenance", "scheduler", "migrate"):
         assert role in entrypoint
@@ -54,7 +56,17 @@ def test_kubernetes_base_has_independent_hardened_roles_and_external_dependencie
     assert "readOnlyRootFilesystem: true" in manifests
     assert "runAsNonRoot: true" in manifests
     assert "resources:" in manifests
-    assert "secretRef: {name: burbot-secrets}" in manifests
+    for role in ("api", "ingest", "enrichment", "maintenance", "scheduler", "migration"):
+        assert f"serviceAccountName: burbot-{role}" in manifests
+        assert f"secretRef: {{name: burbot-{role}-secrets}}" in manifests
+    assert manifests.count("automountServiceAccountToken: false") >= 12
+    assert "kind: NetworkPolicy" in manifests
+    assert "name: burbot-default-deny" in manifests
+    assert "policyTypes: [Ingress, Egress]" in manifests
+    assert "port: 5432" in manifests
+    assert "port: 6379" in manifests
+    assert "port: 4317" in manifests
+    assert "secretRef: {name: burbot-secrets}" not in manifests
     assert "kind: StatefulSet" not in manifests
     assert "name: postgres" not in manifests
     assert "name: redis" not in manifests
@@ -70,6 +82,9 @@ def test_kubernetes_deploy_gates_rollout_on_a_fresh_migration_job() -> None:
     rollout = deploy_script.index('apply -k "$base_dir"')
     assert delete < migrate < wait < rollout
     assert "migrations/job.yaml" not in kustomization
+    assert deploy_script.index("security/serviceaccounts.yaml") < migrate
+    for role in ("api", "ingest", "enrichment", "maintenance", "scheduler", "migration"):
+        assert f"burbot-{role}-secrets" in deploy_script
 
 
 def test_alembic_uses_environment_database_url_without_embedded_credentials() -> None:

@@ -7,12 +7,14 @@ spec:
   template:
     metadata: {labels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: ingest}}
     spec:
+      serviceAccountName: burbot-ingest
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 400
       containers:
         - name: worker
           image: ghcr.io/example/burbot:0.1.0
           env: [{name: BURBOT_ROLE, value: ingest}, {name: BURBOT_SERVICE_NAME, value: burbot-ingest}]
-          envFrom: [{configMapRef: {name: burbot-config}}, {secretRef: {name: burbot-secrets}}]
+          envFrom: [{configMapRef: {name: burbot-config}}, {secretRef: {name: burbot-ingest-secrets}}]
           livenessProbe: {exec: {command: [python, -c, "import os; os.kill(1, 0)"]}, periodSeconds: 20}
           resources: {requests: {cpu: 200m, memory: 256Mi}, limits: {cpu: "1", memory: 1Gi}}
           securityContext:
@@ -28,12 +30,14 @@ spec:
   template:
     metadata: {labels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: enrichment}}
     spec:
+      serviceAccountName: burbot-enrichment
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 400
       containers:
         - name: worker
           image: ghcr.io/example/burbot:0.1.0
           env: [{name: BURBOT_ROLE, value: enrichment}, {name: BURBOT_SERVICE_NAME, value: burbot-enrichment}]
-          envFrom: [{configMapRef: {name: burbot-config}}, {secretRef: {name: burbot-secrets}}]
+          envFrom: [{configMapRef: {name: burbot-config}}, {secretRef: {name: burbot-enrichment-secrets}}]
           livenessProbe: {exec: {command: [python, -c, "import os; os.kill(1, 0)"]}, periodSeconds: 20}
           resources: {requests: {cpu: 300m, memory: 256Mi}, limits: {cpu: "2", memory: 1Gi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
@@ -48,12 +52,14 @@ spec:
   template:
     metadata: {labels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: maintenance}}
     spec:
+      serviceAccountName: burbot-maintenance
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 400
       containers:
         - name: worker
           image: ghcr.io/example/burbot:0.1.0
           env: [{name: BURBOT_ROLE, value: maintenance}, {name: BURBOT_SERVICE_NAME, value: burbot-maintenance}]
-          envFrom: [{configMapRef: {name: burbot-config}}, {secretRef: {name: burbot-secrets}}]
+          envFrom: [{configMapRef: {name: burbot-config}}, {secretRef: {name: burbot-maintenance-secrets}}]
           livenessProbe: {exec: {command: [python, -c, "import os; os.kill(1, 0)"]}, periodSeconds: 20}
           resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 512Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}

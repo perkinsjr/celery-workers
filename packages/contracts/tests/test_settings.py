@@ -21,6 +21,7 @@ def test_complete_production_settings_are_valid() -> None:
         database_url="postgresql+psycopg://user:pass@db/burbot",
         broker_url="redis://redis:6379/0",
         otel_exporter_endpoint="http://otel-collector:4317",
+        api_key="production-key",
         _env_file=None,
     )
 

@@ -152,3 +152,17 @@ class DispatchIntent(TimestampMixin, Base):
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     job: Mapped[Job] = relationship(back_populates="dispatch_intents")
+
+
+class IdempotencyTombstone(Base):
+    __tablename__ = "idempotency_tombstones"
+
+    idempotency_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    payload_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    original_job_id: Mapped[UUID] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )

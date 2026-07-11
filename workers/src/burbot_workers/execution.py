@@ -303,3 +303,19 @@ class MaintenanceService:
                     )
                 )
             return len(stale)
+
+    def expire_terminal_jobs(
+        self,
+        *,
+        now: datetime,
+        retention: timedelta,
+        tombstone_retention: timedelta,
+        limit: int = 100,
+    ) -> int:
+        with self.factory.begin() as session:
+            return JobRepository(session).retain_terminal_jobs(
+                terminal_before=now - retention,
+                tombstone_expires_at=now + tombstone_retention,
+                now=now,
+                limit=limit,
+            )

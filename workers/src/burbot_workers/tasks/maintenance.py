@@ -1,4 +1,7 @@
+from datetime import timedelta
 from typing import Any
+
+from burbot_contracts import Settings
 
 from ..app import celery_app
 from ..execution import MaintenanceService, PipelineRunner
@@ -22,6 +25,10 @@ def reconcile_stages() -> int:
 
 @celery_app.task(name="burbot.expire_jobs")  # type: ignore[misc]
 def expire_jobs() -> dict[str, Any]:
-    # Retention is deliberately a no-op until tombstone semantics land; keeping
-    # the separately routed task prevents accidental deletion of active work.
-    return {"expired": 0, "status": "retention_policy_not_configured"}
+    settings = Settings()
+    expired = maintenance_service().expire_terminal_jobs(
+        now=PipelineRunner.now(),
+        retention=timedelta(days=settings.retention_days),
+        tombstone_retention=timedelta(days=settings.idempotency_tombstone_days),
+    )
+    return {"expired": expired, "status": "complete"}

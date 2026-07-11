@@ -1,8 +1,17 @@
 """Durable persistence for Burbot."""
 
-from .models import Base, DispatchIntent, Document, Job, StageAttempt, StageExecution
+from .models import (
+    Base,
+    DispatchIntent,
+    Document,
+    IdempotencyTombstone,
+    Job,
+    StageAttempt,
+    StageExecution,
+)
 from .repository import (
     ClaimedStage,
+    ExpiredResourceError,
     IdempotencyConflictError,
     InvalidTransitionError,
     JobRepository,
@@ -14,7 +23,9 @@ __all__ = [
     "ClaimedStage",
     "DispatchIntent",
     "Document",
+    "ExpiredResourceError",
     "IdempotencyConflictError",
+    "IdempotencyTombstone",
     "InvalidTransitionError",
     "Job",
     "JobRepository",

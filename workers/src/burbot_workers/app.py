@@ -1,5 +1,7 @@
 from burbot_contracts import Settings
+from burbot_telemetry import initialize_telemetry
 from celery import Celery  # type: ignore[import-untyped]
+from celery.signals import beat_init, worker_process_init  # type: ignore[import-untyped]
 
 from .routing import TASK_QUEUES, TASK_ROUTES
 from .schedules import BEAT_SCHEDULE
@@ -31,3 +33,17 @@ def create_celery_app(settings: Settings | None = None) -> Celery:
 
 
 celery_app = create_celery_app()
+
+
+def initialize_process_telemetry(**_kwargs: object) -> None:
+    settings = Settings()
+    initialize_telemetry(
+        settings.service_name,
+        exporter_endpoint=str(settings.otel_exporter_endpoint)
+        if settings.otel_exporter_endpoint is not None
+        else None,
+    )
+
+
+worker_process_init.connect(initialize_process_telemetry)
+beat_init.connect(initialize_process_telemetry)

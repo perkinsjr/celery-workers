@@ -1,0 +1,70 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: burbot-default-deny}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: burbot}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: burbot-api}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: api}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8000}]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+        - {protocol: TCP, port: 5432}
+        - {protocol: TCP, port: 6379}
+        - {protocol: TCP, port: 4317}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: burbot-workers}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: burbot}
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [ingest, enrichment, maintenance]
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+        - {protocol: TCP, port: 5432}
+        - {protocol: TCP, port: 6379}
+        - {protocol: TCP, port: 4317}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: burbot-scheduler}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: scheduler}
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+        - {protocol: TCP, port: 6379}
+        - {protocol: TCP, port: 4317}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: burbot-migration}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: migration}
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+        - {protocol: TCP, port: 5432}

@@ -10,6 +10,8 @@ spec:
     metadata:
       labels: {app.kubernetes.io/name: burbot, app.kubernetes.io/component: api}
     spec:
+      serviceAccountName: burbot-api
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 400
       containers:
         - name: api
@@ -19,7 +21,7 @@ spec:
           env: [{name: BURBOT_ROLE, value: api}, {name: BURBOT_SERVICE_NAME, value: burbot-api}]
           envFrom:
             - configMapRef: {name: burbot-config}
-            - secretRef: {name: burbot-secrets}
+            - secretRef: {name: burbot-api-secrets}
           startupProbe:
             httpGet: {path: /health/live, port: http}
             failureThreshold: 30
@@ -40,4 +42,3 @@ spec:
             runAsUser: 10001
             capabilities: {drop: [ALL]}
       securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
-

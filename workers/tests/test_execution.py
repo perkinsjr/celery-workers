@@ -1,9 +1,12 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+import pytest
 from burbot_persistence import (
     DispatchIntent,
     Document,
+    ExpiredResourceError,
+    IdempotencyConflictError,
     Job,
     JobRepository,
     StageAttempt,
@@ -12,7 +15,6 @@ from burbot_persistence import (
 from burbot_workers.execution import MaintenanceService, PipelineRunner
 from burbot_workers.publisher import CeleryIntentPublisher
 from pydantic import ValidationError
-import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -207,3 +209,65 @@ def test_failed_replay_resets_accounting_before_success(
         job = session.scalar(select(Job))
         assert job is not None
         assert (job.completed_documents, job.failed_documents, job.total_documents) == (1, 0, 1)
+
+
+def test_retention_preserves_idempotency_until_tombstone_expiry(
+    session_factory: sessionmaker[Session],
+) -> None:
+    document_id, _ = create_document(session_factory)
+    with session_factory.begin() as session:
+        document = session.get(Document, document_id)
+        assert document is not None
+        job = session.get(Job, document.job_id)
+        assert job is not None
+        original_job_id = job.id
+        job.status = "completed"
+        job.completed_documents = 1
+        job.terminal_at = NOW - timedelta(days=31)
+
+    maintenance = MaintenanceService(session_factory, FakePublisher())
+    assert (
+        maintenance.expire_terminal_jobs(
+            now=NOW,
+            retention=timedelta(days=30),
+            tombstone_retention=timedelta(days=90),
+        )
+        == 1
+    )
+    assert (
+        maintenance.expire_terminal_jobs(
+            now=NOW,
+            retention=timedelta(days=30),
+            tombstone_retention=timedelta(days=90),
+        )
+        == 0
+    )
+
+    with session_factory.begin() as session:
+        with pytest.raises(ExpiredResourceError) as expired:
+            JobRepository(session).create_or_get_job(
+                idempotency_key="worker-example-key",
+                payload_fingerprint="a" * 64,
+                documents=[{"external_id": "doc-1", "content": "same"}],
+                now=NOW + timedelta(days=1),
+            )
+        assert expired.value.original_job_id == original_job_id
+
+    with session_factory.begin() as session:
+        with pytest.raises(IdempotencyConflictError):
+            JobRepository(session).create_or_get_job(
+                idempotency_key="worker-example-key",
+                payload_fingerprint="b" * 64,
+                documents=[{"external_id": "doc-1", "content": "changed"}],
+                now=NOW + timedelta(days=1),
+            )
+
+    with session_factory.begin() as session:
+        replacement, created = JobRepository(session).create_or_get_job(
+            idempotency_key="worker-example-key",
+            payload_fingerprint="a" * 64,
+            documents=[{"external_id": "doc-1", "content": "same"}],
+            now=NOW + timedelta(days=91),
+        )
+        assert created
+        assert replacement.id != original_job_id

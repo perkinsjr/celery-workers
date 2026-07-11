@@ -7,6 +7,7 @@ x-app: &app
     BURBOT_ENVIRONMENT: local
     BURBOT_DATABASE_URL: postgresql+psycopg://burbot:burbot@postgres:5432/burbot
     BURBOT_BROKER_URL: redis://redis:6379/0
+    BURBOT_API_KEY: local-development-key
     BURBOT_OTEL_EXPORTER_ENDPOINT: http://otel-collector:4317
   depends_on:
     postgres:

@@ -29,6 +29,7 @@ def create_app(
             create_database_engine(resolved_settings.database_url)
         )
     app = FastAPI(title="Burbot", version="0.1.0")
+    app.state.settings = resolved_settings
 
     @app.middleware("http")
     async def correlation_middleware(

@@ -46,6 +46,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with: {version: "0.8.8", enable-cache: true}
       - run: uv sync --all-packages --locked
-      - run: uv run alembic upgrade head
-      - run: uv run pytest tests/integration tests/e2e
-
+      - name: Migrate the real PostgreSQL service
+        run: uv run alembic upgrade head
+      - name: Exercise PostgreSQL idempotency, Redis connectivity, and processing flows
+        run: uv run pytest tests/integration tests/e2e

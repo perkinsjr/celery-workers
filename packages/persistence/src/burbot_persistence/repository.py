@@ -5,11 +5,18 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from burbot_contracts import CorrelationContext, JobStatus, StageName, TaskEnvelope
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .models import DispatchIntent, Document, Job, StageAttempt, StageExecution
+from .models import (
+    DispatchIntent,
+    Document,
+    IdempotencyTombstone,
+    Job,
+    StageAttempt,
+    StageExecution,
+)
 
 
 class IdempotencyConflictError(ValueError):
@@ -18,6 +25,12 @@ class IdempotencyConflictError(ValueError):
 
 class InvalidTransitionError(RuntimeError):
     pass
+
+
+class ExpiredResourceError(LookupError):
+    def __init__(self, original_job_id: UUID) -> None:
+        self.original_job_id = original_job_id
+        super().__init__("idempotent resource has expired")
 
 
 @dataclass(frozen=True)
@@ -40,6 +53,18 @@ class JobRepository:
         documents: list[dict[str, object]],
         now: datetime,
     ) -> tuple[Job, bool]:
+        self.session.execute(
+            delete(IdempotencyTombstone).where(
+                IdempotencyTombstone.idempotency_key == idempotency_key,
+                IdempotencyTombstone.expires_at <= now,
+            )
+        )
+        tombstone = self.session.get(IdempotencyTombstone, idempotency_key)
+        if tombstone is not None:
+            if tombstone.payload_fingerprint != payload_fingerprint:
+                raise IdempotencyConflictError("idempotency key was used with another payload")
+            else:
+                raise ExpiredResourceError(tombstone.original_job_id)
         existing = self.session.scalar(select(Job).where(Job.idempotency_key == idempotency_key))
         if existing is not None:
             if existing.payload_fingerprint != payload_fingerprint:
@@ -234,6 +259,8 @@ class JobRepository:
         job = self.session.get(Job, job_id)
         if job is None:
             raise LookupError("job not found")
+        if job.status == "expiring":
+            raise InvalidTransitionError("job is being retained and cannot be replayed")
         execution = self.session.scalar(
             select(StageExecution)
             .join(Document)
@@ -289,3 +316,42 @@ class JobRepository:
         self.session.add(intent)
         self.session.flush()
         return intent
+
+    def retain_terminal_jobs(
+        self,
+        *,
+        terminal_before: datetime,
+        tombstone_expires_at: datetime,
+        now: datetime,
+        limit: int = 100,
+    ) -> int:
+        jobs = list(
+            self.session.scalars(
+                select(Job)
+                .where(
+                    Job.status.in_(("completed", "completed_with_errors", "failed")),
+                    Job.terminal_at.is_not(None),
+                    Job.terminal_at <= terminal_before,
+                )
+                .order_by(Job.terminal_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            )
+        )
+        for job in jobs:
+            job.status = "expiring"
+            self.session.flush()
+            self.session.add(
+                IdempotencyTombstone(
+                    idempotency_key=job.idempotency_key,
+                    payload_fingerprint=job.payload_fingerprint,
+                    original_job_id=job.id,
+                    created_at=now,
+                    expires_at=tombstone_expires_at,
+                )
+            )
+            self.session.delete(job)
+        self.session.execute(
+            delete(IdempotencyTombstone).where(IdempotencyTombstone.expires_at <= now)
+        )
+        return len(jobs)

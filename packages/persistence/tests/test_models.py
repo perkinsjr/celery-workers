@@ -9,6 +9,7 @@ def test_durable_tables_and_uniqueness_guards_are_declared() -> None:
         "stage_executions",
         "stage_attempts",
         "dispatch_intents",
+        "idempotency_tombstones",
     }
 
     jobs = Base.metadata.tables["jobs"]

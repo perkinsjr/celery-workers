@@ -16,9 +16,11 @@ RUN groupadd --system --gid 10001 burbot \
 WORKDIR /app
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY --from=builder --chown=burbot:burbot /app/.venv /app/.venv
+COPY --from=builder --chown=burbot:burbot /app/apps /app/apps
+COPY --from=builder --chown=burbot:burbot /app/packages /app/packages
+COPY --from=builder --chown=burbot:burbot /app/workers /app/workers
 COPY --chown=burbot:burbot alembic.ini ./
 COPY --chown=burbot:burbot migrations ./migrations
 COPY --chown=burbot:burbot scripts/container-entrypoint.sh /usr/local/bin/burbot-entrypoint
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/burbot-entrypoint"]
-

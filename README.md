@@ -18,10 +18,12 @@ Submit a job:
 ```bash
 curl -X POST http://localhost:8000/v1/jobs \
   -H 'content-type: application/json' \
+  -H 'authorization: Bearer local-development-key' \
   -d '{"idempotency_key":"demo-key-123","documents":[{"external_id":"doc-1","content":"Acme builds useful Tools"}]}'
 ```
 
 Poll `GET /v1/jobs/{job_id}`. Local Grafana and Prometheus are exposed on ports 3000 and 9090.
+All `/v1/jobs` operations require the configured bearer key; health endpoints remain unauthenticated.
 Stop the stack with `docker compose -f deploy/compose/compose.yaml down -v`.
 
 ## Develop
@@ -51,6 +53,8 @@ PostgreSQL and Redis HA/backups, secret management, TLS/ingress, image signing/s
 routing, and capacity management. The system promises at-least-once delivery with idempotent
 effects, not exactly-once messaging.
 
+Terminal jobs are retained for 30 days by default. Idempotency tombstones remain for 90 days; an
+equivalent request during that window returns HTTP 410 with the original job identity.
+
 See [architecture](docs/architecture.md), [task semantics](docs/task-semantics.md),
 [deployment](docs/deployment.md), and [observability](docs/observability.md).
-

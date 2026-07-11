@@ -6,7 +6,7 @@ from .correlation import (
     extracted_trace_context,
     inject_trace_context,
 )
-from .logging import JsonFormatter, configure_json_logging, sanitize
+from .logging import JsonFormatter, configure_json_logging, redact_text, sanitize
 from .metrics import DomainMetrics
 from .runtime import TelemetryRuntime, initialize_telemetry
 
@@ -20,5 +20,6 @@ __all__ = [
     "extracted_trace_context",
     "initialize_telemetry",
     "inject_trace_context",
+    "redact_text",
     "sanitize",
 ]

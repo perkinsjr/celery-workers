@@ -1,5 +1,6 @@
 from burbot_contracts import Settings
 from burbot_workers import create_celery_app
+from burbot_workers.app import initialize_process_telemetry
 
 
 def test_celery_uses_json_only_and_duplicate_safe_delivery_settings() -> None:
@@ -19,3 +20,19 @@ def test_declared_tasks_route_to_specialized_queues() -> None:
     assert routes["burbot.ingest_document"]["queue"] == "ingest"
     assert routes["burbot.enrich_document"]["queue"] == "enrichment"
     assert routes["burbot.deliver_intents"]["queue"] == "maintenance"
+
+
+def test_worker_process_telemetry_uses_configured_endpoint(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    initialized: list[tuple[str, str | None]] = []
+    monkeypatch.setenv("BURBOT_SERVICE_NAME", "worker-test")
+    monkeypatch.setenv("BURBOT_OTEL_EXPORTER_ENDPOINT", "http://collector:4317")
+    monkeypatch.setattr(
+        "burbot_workers.app.initialize_telemetry",
+        lambda service_name, *, exporter_endpoint: initialized.append(
+            (service_name, exporter_endpoint)
+        ),
+    )
+
+    initialize_process_telemetry()
+
+    assert initialized == [("worker-test", "http://collector:4317/")]

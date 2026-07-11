@@ -1,13 +1,21 @@
 from uuid import UUID
 
 from burbot_contracts import JobProgress, SubmissionRequest, SubmissionResponse
-from burbot_persistence import IdempotencyConflictError, InvalidTransitionError
-from fastapi import APIRouter, HTTPException, status
+from burbot_persistence import (
+    ExpiredResourceError,
+    IdempotencyConflictError,
+    InvalidTransitionError,
+)
+from fastapi import APIRouter, Depends, HTTPException, status
 
-from ..dependencies import JobServiceDependency
+from ..dependencies import JobServiceDependency, require_api_key
 from ..services import JobNotFoundError, PublicationError
 
-router = APIRouter(prefix="/v1/jobs", tags=["jobs"])
+router = APIRouter(
+    prefix="/v1/jobs",
+    tags=["jobs"],
+    dependencies=[Depends(require_api_key)],
+)
 
 
 def publication_failure(error: PublicationError) -> HTTPException:
@@ -23,6 +31,14 @@ def submit_job(request: SubmissionRequest, service: JobServiceDependency) -> Sub
         return service.submit(request)
     except IdempotencyConflictError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except ExpiredResourceError as error:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail={
+                "code": "idempotent_resource_expired",
+                "original_job_id": str(error.original_job_id),
+            },
+        ) from error
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
