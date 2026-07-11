@@ -3,9 +3,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from burbot_contracts import JobStatus, QueueName, StageName
+from burbot_contracts import (
+    CorrelationContext,
+    JobStatus,
+    QueueName,
+    StageName,
+    TaskEnvelope,
+)
 from burbot_persistence import (
     ClaimedStage,
     DispatchIntent,
@@ -197,21 +203,29 @@ class PipelineRunner:
         stage: StageName,
         available: datetime,
     ) -> DispatchIntent:
+        intent_id = uuid4()
+        task_name = (
+            "burbot.ingest_document" if stage is StageName.INGEST else "burbot.enrich_document"
+        )
+        envelope = TaskEnvelope(
+            task_name=task_name,
+            job_id=document.job_id,
+            document_id=document.id,
+            stage=stage,
+            dispatch_intent_id=intent_id,
+            domain_attempt=execution.attempt_count + 1,
+            correlation=CorrelationContext(correlation_id=document.job_id),
+        )
         return DispatchIntent(
+            id=intent_id,
             job_id=document.job_id,
             document_id=document.id,
             logical_key=f"execution:{execution.id}:attempt:{execution.attempt_count + 1}",
-            task_name=(
-                "burbot.ingest_document" if stage is StageName.INGEST else "burbot.enrich_document"
-            ),
+            task_name=task_name,
             destination_queue=(
                 QueueName.INGEST if stage is StageName.INGEST else QueueName.ENRICHMENT
             ),
-            envelope={
-                "job_id": str(document.job_id),
-                "document_id": str(document.id),
-                "stage": stage,
-            },
+            envelope=envelope.model_dump(mode="json"),
             available_at=available,
         )
 

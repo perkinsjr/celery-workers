@@ -133,3 +133,26 @@ def test_progress_eager_loads_attempts_without_per_document_queries(
 
     assert len(progress.documents) == 5
     assert len(statements) == 3
+
+
+def test_production_rejects_failure_injection_before_persistence(
+    session_factory: sessionmaker[Session],
+) -> None:
+    service = JobService(session_factory, FakePublisher(), environment="production")
+    request = SubmissionRequest.model_validate(
+        {
+            "idempotency_key": "production-failure-key",
+            "documents": [
+                {
+                    "external_id": "doc-1",
+                    "content": "synthetic",
+                    "failure": {"mode": "permanent"},
+                }
+            ],
+        }
+    )
+
+    with pytest.raises(ValueError, match="disabled in production"):
+        service.submit(request)
+    with session_factory() as session:
+        assert session.scalar(select(func.count(Job.id))) == 0

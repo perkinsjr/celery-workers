@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from burbot_contracts import CorrelationContext, JobStatus, StageName, TaskEnvelope
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -59,13 +60,23 @@ class JobRepository:
                     self.session.add(document)
                     self.session.flush()
                     execution = StageExecution(document_id=document.id, stage="ingest")
+                    intent_id = uuid4()
+                    envelope = TaskEnvelope(
+                        task_name="burbot.ingest_document",
+                        job_id=job.id,
+                        document_id=document.id,
+                        stage=StageName.INGEST,
+                        dispatch_intent_id=intent_id,
+                        correlation=CorrelationContext(correlation_id=job.id),
+                    )
                     intent = DispatchIntent(
+                        id=intent_id,
                         job_id=job.id,
                         document_id=document.id,
                         logical_key=f"document:{document.id}:ingest:initial",
                         task_name="burbot.ingest_document",
                         destination_queue="ingest",
-                        envelope={"job_id": str(job.id), "document_id": str(document.id)},
+                        envelope=envelope.model_dump(mode="json"),
                         available_at=now,
                     )
                     self.session.add_all((execution, intent))
@@ -94,6 +105,11 @@ class JobRepository:
             StageExecution.id == execution_id,
             StageExecution.status.in_(("queued", "retry_scheduled", "running")),
             or_(
+                StageExecution.status != "retry_scheduled",
+                StageExecution.next_attempt_at.is_(None),
+                StageExecution.next_attempt_at <= now,
+            ),
+            or_(
                 StageExecution.status != "running",
                 StageExecution.lease_expires_at.is_(None),
                 StageExecution.lease_expires_at <= now,
@@ -115,6 +131,7 @@ class JobRepository:
                 StageExecution.fencing_token,
                 StageExecution.attempt_count,
             )
+            .execution_options(synchronize_session=False)
         ).one_or_none()
         if row is None:
             return None
@@ -230,24 +247,43 @@ class JobRepository:
         )
         if execution is None:
             raise InvalidTransitionError("job has no failed stage eligible for replay")
+        document = self.session.scalar(
+            select(Document).where(Document.id == execution.document_id).with_for_update()
+        )
+        locked_job = self.session.scalar(select(Job).where(Job.id == job_id).with_for_update())
+        assert document is not None and locked_job is not None
+        if document.status == "failed":
+            locked_job.failed_documents -= 1
+        elif document.status == "succeeded":
+            locked_job.completed_documents -= 1
+        document.status = "queued"
+        locked_job.status = JobStatus.QUEUED
+        locked_job.terminal_at = None
+        locked_job.failure_summary = None
         execution.status = "queued"
         execution.next_attempt_at = None
         execution.version += 1
+        intent_id = uuid4()
+        task_name = (
+            "burbot.ingest_document" if execution.stage == "ingest" else "burbot.enrich_document"
+        )
+        envelope = TaskEnvelope(
+            task_name=task_name,
+            job_id=job_id,
+            document_id=execution.document_id,
+            stage=StageName(execution.stage),
+            dispatch_intent_id=intent_id,
+            domain_attempt=execution.attempt_count + 1,
+            correlation=CorrelationContext(correlation_id=job_id),
+        )
         intent = DispatchIntent(
+            id=intent_id,
             job_id=job_id,
             document_id=execution.document_id,
             logical_key=(f"execution:{execution.id}:replay:{execution.attempt_count + 1}"),
-            task_name=(
-                "burbot.ingest_document"
-                if execution.stage == "ingest"
-                else "burbot.enrich_document"
-            ),
+            task_name=task_name,
             destination_queue=execution.stage,
-            envelope={
-                "job_id": str(job_id),
-                "document_id": str(execution.document_id),
-                "stage": execution.stage,
-            },
+            envelope=envelope.model_dump(mode="json"),
             available_at=now,
         )
         self.session.add(intent)

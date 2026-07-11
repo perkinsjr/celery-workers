@@ -1,8 +1,18 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from burbot_persistence import DispatchIntent, JobRepository, StageAttempt, StageExecution
+from burbot_persistence import (
+    DispatchIntent,
+    Document,
+    Job,
+    JobRepository,
+    StageAttempt,
+    StageExecution,
+)
 from burbot_workers.execution import MaintenanceService, PipelineRunner
+from burbot_workers.publisher import CeleryIntentPublisher
+from pydantic import ValidationError
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -83,6 +93,10 @@ def test_transient_failure_schedules_durable_retry_then_succeeds(
         runner.run(document_id=document_id, stage="ingest", celery_task_id="one").outcome
         == "retry_scheduled"
     )
+    with session_factory.begin() as session:
+        execution = session.scalar(select(StageExecution).where(StageExecution.stage == "ingest"))
+        assert execution is not None
+        execution.next_attempt_at = NOW
     assert (
         runner.run(document_id=document_id, stage="ingest", celery_task_id="two").outcome
         == "succeeded"
@@ -119,6 +133,28 @@ def test_maintenance_delivers_due_intents(session_factory: sessionmaker[Session]
     assert len(publisher.ids) == 1
 
 
+def test_invalid_envelope_remains_pending_for_recovery(
+    session_factory: sessionmaker[Session],
+) -> None:
+    create_document(session_factory)
+    with session_factory.begin() as session:
+        intent = session.scalar(select(DispatchIntent))
+        assert intent is not None
+        intent.envelope = {**intent.envelope, "schema_version": 2}
+
+    class FakeCelery:
+        def send_task(self, *args: object, **kwargs: object) -> None:
+            raise AssertionError("invalid message must not reach broker")
+
+    publisher = CeleryIntentPublisher(FakeCelery())  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        MaintenanceService(session_factory, publisher).deliver_due(now=NOW)
+    with session_factory() as session:
+        intent = session.scalar(select(DispatchIntent))
+        assert intent is not None
+        assert intent.delivered_at is None
+
+
 def test_reconciliation_skips_live_lease_and_recovers_expired_lease(
     session_factory: sessionmaker[Session],
 ) -> None:
@@ -137,3 +173,37 @@ def test_reconciliation_skips_live_lease_and_recovers_expired_lease(
         assert execution is not None
         assert execution.status == "queued"
         assert execution.lease_owner is None
+
+
+def test_failed_replay_resets_accounting_before_success(
+    session_factory: sessionmaker[Session],
+) -> None:
+    document_id, _ = create_document(session_factory, directive={"mode": "permanent"})
+    runner = FixedRunner(session_factory)
+    assert (
+        runner.run(document_id=document_id, stage="ingest", celery_task_id="fail").outcome
+        == "failed"
+    )
+
+    with session_factory.begin() as session:
+        document = session.get(Document, document_id)
+        assert document is not None
+        document.failure_directive = {}
+        repository = JobRepository(session)
+        repository.create_replay_intent(job_id=document.job_id, now=NOW)
+        job = session.get(Job, document.job_id)
+        assert job is not None
+        assert job.failed_documents == 0
+
+    assert (
+        runner.run(document_id=document_id, stage="ingest", celery_task_id="retry").outcome
+        == "succeeded"
+    )
+    assert (
+        runner.run(document_id=document_id, stage="enrichment", celery_task_id="enrich").outcome
+        == "succeeded"
+    )
+    with session_factory() as session:
+        job = session.scalar(select(Job))
+        assert job is not None
+        assert (job.completed_documents, job.failed_documents, job.total_documents) == (1, 0, 1)

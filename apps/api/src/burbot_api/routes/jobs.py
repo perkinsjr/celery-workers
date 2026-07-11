@@ -23,6 +23,10 @@ def submit_job(request: SubmissionRequest, service: JobServiceDependency) -> Sub
         return service.submit(request)
     except IdempotencyConflictError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
     except PublicationError as error:
         raise publication_failure(error) from error
 

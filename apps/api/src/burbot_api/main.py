@@ -48,6 +48,7 @@ def create_app(
     app.state.job_service = JobService(
         session_factory,
         publisher or UnconfiguredPublisher(),
+        environment=resolved_settings.environment,
     )
     app.include_router(health_router)
     app.include_router(jobs_router)

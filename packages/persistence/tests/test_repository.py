@@ -144,3 +144,30 @@ def test_expired_lease_increments_fencing_token_and_fences_old_completion(
         )
         is None
     )
+
+
+def test_retry_cannot_be_claimed_before_next_attempt_time(session: Session) -> None:
+    repository = JobRepository(session)
+    create_job(repository)
+    execution = session.scalar(select(StageExecution).limit(1))
+    assert execution is not None
+    execution.status = "retry_scheduled"
+    execution.next_attempt_at = NOW + timedelta(minutes=1)
+    session.flush()
+
+    early = repository.claim_stage(
+        execution_id=execution.id,
+        lease_owner="early",
+        celery_task_id="early",
+        now=NOW,
+        lease_duration=timedelta(minutes=5),
+    )
+    due = repository.claim_stage(
+        execution_id=execution.id,
+        lease_owner="due",
+        celery_task_id="due",
+        now=NOW + timedelta(minutes=1),
+        lease_duration=timedelta(minutes=5),
+    )
+    assert early is None
+    assert due is not None

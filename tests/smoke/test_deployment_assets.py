@@ -13,6 +13,10 @@ def test_container_is_multi_stage_non_root_and_exec_driven() -> None:
     for role in ("api", "ingest", "enrichment", "maintenance", "scheduler", "migrate"):
         assert role in entrypoint
     assert "exec " in entrypoint
+    assert (
+        '--schedule="${BURBOT_BEAT_SCHEDULE_PATH:-/var/run/burbot/celerybeat-schedule}"'
+        in entrypoint
+    )
 
 
 def test_compose_defines_complete_local_topology() -> None:
@@ -44,6 +48,9 @@ def test_kubernetes_base_has_independent_hardened_roles_and_external_dependencie
     assert "metadata: {name: burbot-scheduler}" in manifests
     scheduler = (base / "scheduler/deployment.yaml").read_text()
     assert "replicas: 1" in scheduler
+    assert "strategy: {type: Recreate}" in scheduler
+    assert "mountPath: /var/run/burbot" in scheduler
+    assert "emptyDir: {}" in scheduler
     assert "readOnlyRootFilesystem: true" in manifests
     assert "runAsNonRoot: true" in manifests
     assert "resources:" in manifests
@@ -51,3 +58,24 @@ def test_kubernetes_base_has_independent_hardened_roles_and_external_dependencie
     assert "kind: StatefulSet" not in manifests
     assert "name: postgres" not in manifests
     assert "name: redis" not in manifests
+
+
+def test_kubernetes_deploy_gates_rollout_on_a_fresh_migration_job() -> None:
+    deploy_script = (ROOT / "deploy/kubernetes/deploy.sh").read_text()
+    kustomization = (ROOT / "deploy/kubernetes/base/kustomization.yaml").read_text()
+
+    delete = deploy_script.index("delete job burbot-migrate")
+    migrate = deploy_script.index('apply -f "$base_dir/migrations/job.yaml"')
+    wait = deploy_script.index("wait --for=condition=complete job/burbot-migrate")
+    rollout = deploy_script.index('apply -k "$base_dir"')
+    assert delete < migrate < wait < rollout
+    assert "migrations/job.yaml" not in kustomization
+
+
+def test_alembic_uses_environment_database_url_without_embedded_credentials() -> None:
+    env = (ROOT / "migrations/env.py").read_text()
+    config = (ROOT / "alembic.ini").read_text()
+
+    assert 'config.set_main_option("sqlalchemy.url"' in env
+    assert "Settings().database_url" in env
+    assert "postgresql+psycopg://" not in config

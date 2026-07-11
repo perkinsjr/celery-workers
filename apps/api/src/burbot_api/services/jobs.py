@@ -5,6 +5,7 @@ from uuid import UUID
 
 from burbot_contracts import (
     DocumentProgress,
+    FailureMode,
     JobProgress,
     SubmissionRequest,
     SubmissionResponse,
@@ -31,9 +32,11 @@ class JobService:
         self,
         session_factory: sessionmaker[Session],
         publisher: IntentPublisher,
+        environment: str = "local",
     ) -> None:
         self.session_factory = session_factory
         self.publisher = publisher
+        self.environment = environment
 
     @staticmethod
     def now() -> datetime:
@@ -48,6 +51,10 @@ class JobService:
         return hashlib.sha256(payload).hexdigest()
 
     def submit(self, request: SubmissionRequest) -> SubmissionResponse:
+        if self.environment == "production" and any(
+            document.failure.mode is not FailureMode.NONE for document in request.documents
+        ):
+            raise ValueError("failure injection is disabled in production")
         now = self.now()
         documents: list[dict[str, Any]] = [
             {

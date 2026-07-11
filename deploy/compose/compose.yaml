@@ -94,6 +94,7 @@ services:
       <<: *app-env
       BURBOT_ROLE: scheduler
       BURBOT_SERVICE_NAME: burbot-scheduler
+      BURBOT_BEAT_SCHEDULE_PATH: /tmp/celerybeat-schedule
     depends_on: {migrate: {condition: service_completed_successfully}}
 
   otel-collector:

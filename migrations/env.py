@@ -1,12 +1,20 @@
 from logging.config import fileConfig
 
 from alembic import context
+from burbot_contracts import Settings
 from burbot_persistence.models import Base
 from sqlalchemy import engine_from_config, pool
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
+
+database_url = Settings().database_url
+if database_url is None:
+    raise RuntimeError("BURBOT_DATABASE_URL is required to run migrations")
+# Alembic passes this value through ConfigParser, where percent signs denote
+# interpolation. Escaping keeps URL-encoded credentials intact.
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 
