@@ -20,7 +20,7 @@ jobs:
           push: false
           tags: burbot:ci
       - run: docker compose -f deploy/compose/compose.yaml config --quiet
-      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-kubectl@v5
       - run: kubectl kustomize deploy/kubernetes/base > /tmp/burbot.yaml
       - run: test -s /tmp/burbot.yaml
 
