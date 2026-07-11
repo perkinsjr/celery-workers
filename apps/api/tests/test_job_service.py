@@ -5,7 +5,7 @@ from burbot_api.publisher import IntentPublisher
 from burbot_api.services import JobService, PublicationError
 from burbot_contracts import SubmissionRequest
 from burbot_persistence import DispatchIntent, Job, StageExecution
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 
@@ -103,3 +103,33 @@ def test_replay_rejects_active_work_and_accepts_failed_stage(
 
     assert replayed.job_id == submitted.job_id
     assert len(publisher.published) == 2
+
+
+def test_progress_eager_loads_attempts_without_per_document_queries(
+    session_factory: sessionmaker[Session],
+) -> None:
+    service = JobService(session_factory, FakePublisher())
+    submitted = service.submit(
+        SubmissionRequest.model_validate(
+            {
+                "idempotency_key": "progress-query-key",
+                "documents": [
+                    {"external_id": f"doc-{index}", "content": "synthetic"} for index in range(5)
+                ],
+            }
+        )
+    )
+    engine = session_factory.kw["bind"]
+    statements: list[str] = []
+
+    def count_queries(*args: object) -> None:
+        statements.append(str(args[2]))
+
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        progress = service.get_progress(submitted.job_id)
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+
+    assert len(progress.documents) == 5
+    assert len(statements) == 3

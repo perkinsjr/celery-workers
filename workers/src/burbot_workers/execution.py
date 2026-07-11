@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
+from burbot_contracts import JobStatus, QueueName, StageName
 from burbot_persistence import (
     ClaimedStage,
     DispatchIntent,
@@ -44,12 +45,13 @@ class PipelineRunner:
         return datetime.now(UTC)
 
     def run(self, *, document_id: UUID, stage: str, celery_task_id: str) -> ExecutionResult:
+        stage_name = StageName(stage)
         now = self.now()
         with self.factory.begin() as session:
             execution = session.scalar(
                 select(StageExecution).where(
                     StageExecution.document_id == document_id,
-                    StageExecution.stage == stage,
+                    StageExecution.stage == stage_name,
                 )
             )
             if execution is None:
@@ -68,21 +70,23 @@ class PipelineRunner:
             document = session.get(Document, document_id)
             if document is None:
                 return ExecutionResult("missing", claim.attempt_number)
-            content = document.content if stage == "ingest" else document.normalized_content
+            content = (
+                document.content if stage_name is StageName.INGEST else document.normalized_content
+            )
             directive = document.failure_directive
         try:
             normalized_output = (
                 normalize(content or "", directive, attempt=claim.attempt_number)
-                if stage == "ingest"
+                if stage_name is StageName.INGEST
                 else None
             )
             enrichment_output = (
                 enrich(content or "", directive, attempt=claim.attempt_number)
-                if stage == "enrichment"
+                if stage_name is StageName.ENRICHMENT
                 else None
             )
         except TransientProcessingError as error:
-            return self._retry_or_fail(claim, document_id, stage, error, now)
+            return self._retry_or_fail(claim, document_id, stage_name, error, now)
         except PermanentProcessingError as error:
             self._fail(claim, document_id, error, now)
             return ExecutionResult("failed", claim.attempt_number)
@@ -99,19 +103,19 @@ class PipelineRunner:
             durable_document = session.get(Document, document_id)
             if durable_document is None:
                 return ExecutionResult("missing", claim.attempt_number)
-            if stage == "ingest":
+            if stage_name is StageName.INGEST:
                 assert normalized_output is not None
                 durable_document.normalized_content = normalized_output.content
-                durable_document.current_stage = "enrichment"
+                durable_document.current_stage = StageName.ENRICHMENT
                 durable_document.status = "queued"
-                next_execution = StageExecution(document_id=document_id, stage="enrichment")
+                next_execution = StageExecution(document_id=document_id, stage=StageName.ENRICHMENT)
                 session.add(next_execution)
                 session.flush()
                 session.add(
                     self._intent(
                         durable_document,
                         next_execution,
-                        "enrichment",
+                        StageName.ENRICHMENT,
                         now,
                     )
                 )
@@ -126,7 +130,7 @@ class PipelineRunner:
         self,
         claim: ClaimedStage,
         document_id: UUID,
-        stage: str,
+        stage: StageName,
         error: Exception,
         now: datetime,
     ) -> ExecutionResult:
@@ -190,15 +194,19 @@ class PipelineRunner:
     def _intent(
         document: Document,
         execution: StageExecution,
-        stage: str,
+        stage: StageName,
         available: datetime,
     ) -> DispatchIntent:
         return DispatchIntent(
             job_id=document.job_id,
             document_id=document.id,
             logical_key=f"execution:{execution.id}:attempt:{execution.attempt_count + 1}",
-            task_name=f"burbot.{'ingest' if stage == 'ingest' else 'enrich'}_document",
-            destination_queue=stage,
+            task_name=(
+                "burbot.ingest_document" if stage is StageName.INGEST else "burbot.enrich_document"
+            ),
+            destination_queue=(
+                QueueName.INGEST if stage is StageName.INGEST else QueueName.ENRICHMENT
+            ),
             envelope={
                 "job_id": str(document.job_id),
                 "document_id": str(document.id),
@@ -219,16 +227,21 @@ class PipelineRunner:
             job.completed_documents += 1
         terminal = job.completed_documents + job.failed_documents == job.total_documents
         if terminal:
-            job.status = (
-                "failed"
-                if job.completed_documents == 0
-                else "completed_with_errors"
-                if job.failed_documents
-                else "completed"
+            job.status = PipelineRunner._terminal_status(
+                completed=job.completed_documents,
+                failed=job.failed_documents,
             )
             job.terminal_at = now
         else:
-            job.status = "running"
+            job.status = JobStatus.RUNNING
+
+    @staticmethod
+    def _terminal_status(*, completed: int, failed: int) -> JobStatus:
+        if completed == 0:
+            return JobStatus.FAILED
+        if failed:
+            return JobStatus.COMPLETED_WITH_ERRORS
+        return JobStatus.COMPLETED
 
 
 class MaintenanceService:
@@ -267,5 +280,12 @@ class MaintenanceService:
                 execution.version += 1
                 document = session.get(Document, execution.document_id)
                 assert document is not None
-                session.add(PipelineRunner._intent(document, execution, execution.stage, now))
+                session.add(
+                    PipelineRunner._intent(
+                        document,
+                        execution,
+                        StageName(execution.stage),
+                        now,
+                    )
+                )
             return len(stale)

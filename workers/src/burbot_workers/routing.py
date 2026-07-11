@@ -1,8 +1,9 @@
+from burbot_contracts import QueueName
 from kombu import Queue  # type: ignore[import-untyped]
 
-INGEST_QUEUE = "ingest"
-ENRICHMENT_QUEUE = "enrichment"
-MAINTENANCE_QUEUE = "maintenance"
+INGEST_QUEUE = QueueName.INGEST
+ENRICHMENT_QUEUE = QueueName.ENRICHMENT
+MAINTENANCE_QUEUE = QueueName.MAINTENANCE
 
 TASK_QUEUES = (
     Queue(INGEST_QUEUE, routing_key=INGEST_QUEUE),

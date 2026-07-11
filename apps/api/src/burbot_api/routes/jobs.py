@@ -10,6 +10,13 @@ from ..services import JobNotFoundError, PublicationError
 router = APIRouter(prefix="/v1/jobs", tags=["jobs"])
 
 
+def publication_failure(error: PublicationError) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={"code": "broker_publication_failed", "job_id": str(error.job_id)},
+    )
+
+
 @router.post("", response_model=SubmissionResponse, status_code=status.HTTP_202_ACCEPTED)
 def submit_job(request: SubmissionRequest, service: JobServiceDependency) -> SubmissionResponse:
     try:
@@ -17,13 +24,7 @@ def submit_job(request: SubmissionRequest, service: JobServiceDependency) -> Sub
     except IdempotencyConflictError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
     except PublicationError as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={
-                "code": "broker_publication_failed",
-                "job_id": str(error.job_id),
-            },
-        ) from error
+        raise publication_failure(error) from error
 
 
 @router.get("/{job_id}", response_model=JobProgress)
@@ -47,7 +48,4 @@ def replay_job(job_id: UUID, service: JobServiceDependency) -> SubmissionRespons
     except InvalidTransitionError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
     except PublicationError as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"code": "broker_publication_failed", "job_id": str(error.job_id)},
-        ) from error
+        raise publication_failure(error) from error

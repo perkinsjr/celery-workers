@@ -9,6 +9,14 @@ from sqlalchemy.orm import Session, sessionmaker
 NOW = datetime(2026, 7, 11, 12, 0, tzinfo=UTC)
 
 
+def test_terminal_status_policy_is_explicit() -> None:
+    from burbot_contracts import JobStatus
+
+    assert PipelineRunner._terminal_status(completed=0, failed=1) is JobStatus.FAILED
+    assert PipelineRunner._terminal_status(completed=1, failed=1) is JobStatus.COMPLETED_WITH_ERRORS
+    assert PipelineRunner._terminal_status(completed=1, failed=0) is JobStatus.COMPLETED
+
+
 class FixedRunner(PipelineRunner):
     @staticmethod
     def now() -> datetime:

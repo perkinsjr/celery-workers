@@ -1,19 +1,13 @@
 from typing import Any
 
-from burbot_contracts import Settings
-from burbot_persistence import create_database_engine, create_session_factory
-
 from ..app import celery_app
 from ..execution import MaintenanceService, PipelineRunner
 from ..publisher import CeleryIntentPublisher
+from ..runtime import session_factory
 
 
 def maintenance_service() -> MaintenanceService:
-    settings = Settings()
-    if settings.database_url is None:
-        raise RuntimeError("BURBOT_DATABASE_URL is required for maintenance tasks")
-    factory = create_session_factory(create_database_engine(settings.database_url))
-    return MaintenanceService(factory, CeleryIntentPublisher(celery_app))
+    return MaintenanceService(session_factory(), CeleryIntentPublisher(celery_app))
 
 
 @celery_app.task(name="burbot.deliver_intents")  # type: ignore[misc]

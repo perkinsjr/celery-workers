@@ -11,7 +11,7 @@ from burbot_contracts import (
 )
 from burbot_persistence import Document, JobRepository
 from sqlalchemy import select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from ..publisher import IntentPublisher
 
@@ -93,7 +93,10 @@ class JobService:
                 raise JobNotFoundError
             documents = list(
                 session.scalars(
-                    select(Document).where(Document.job_id == job_id).order_by(Document.external_id)
+                    select(Document)
+                    .options(selectinload(Document.executions))
+                    .where(Document.job_id == job_id)
+                    .order_by(Document.external_id)
                 )
             )
             return JobProgress(
