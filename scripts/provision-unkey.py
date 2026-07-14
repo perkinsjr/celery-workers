@@ -152,28 +152,29 @@ def ensure_apps(root_key: str) -> dict[str, str]:
 
 
 def configure_apps(root_key: str, deployment_env: dict[str, str]) -> None:
-    common = {
-        "BURBOT_ENVIRONMENT": "production",
-        "BURBOT_AUTH_MODE": "unkey_sentinel",
-        **deployment_env,
-    }
-    for slug, specific in APP_CONFIG.items():
-        variables = [
-            {"key": key, "value": value, "kind": "writeonly"}
-            for key, value in {**common, **specific}.items()
-        ]
-        post(
-            root_key,
-            "environments.setEnvironmentVariables",
-            {
-                "project": PROJECT,
-                "app": slug,
-                "environment": "production",
-                "variables": variables,
-                "prune": False,
-            },
-        )
-        print(f"configured production variables for {slug}")
+    for environment in ("preview", "production"):
+        common = {
+            "BURBOT_ENVIRONMENT": "production",
+            "BURBOT_AUTH_MODE": "unkey_sentinel",
+            **deployment_env,
+        }
+        for slug, specific in APP_CONFIG.items():
+            variables = [
+                {"key": key, "value": value, "kind": "writeonly"}
+                for key, value in {**common, **specific}.items()
+            ]
+            post(
+                root_key,
+                "environments.setEnvironmentVariables",
+                {
+                    "project": PROJECT,
+                    "app": slug,
+                    "environment": environment,
+                    "variables": variables,
+                    "prune": False,
+                },
+            )
+            print(f"configured {environment} variables for {slug}")
 
 
 def ensure_keyspace(root_key: str, state: dict[str, Any]) -> str:
