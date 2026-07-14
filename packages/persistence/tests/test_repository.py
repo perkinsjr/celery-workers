@@ -68,6 +68,28 @@ def test_conflicting_idempotency_key_is_rejected(session: Session) -> None:
         )
 
 
+def test_idempotency_keys_are_scoped_to_unkey_principal(session: Session) -> None:
+    repository = JobRepository(session)
+    first, first_created = repository.create_or_get_job(
+        owner_subject="customer-a",
+        idempotency_key="shared-key",
+        payload_fingerprint="a" * 64,
+        documents=[{"external_id": "one", "content": "first"}],
+        now=NOW,
+    )
+    second, second_created = repository.create_or_get_job(
+        owner_subject="customer-b",
+        idempotency_key="shared-key",
+        payload_fingerprint="b" * 64,
+        documents=[{"external_id": "one", "content": "second"}],
+        now=NOW,
+    )
+
+    assert first_created and second_created
+    assert first.id != second.id
+    assert repository.get_job(first.id, owner_subject="customer-b") is None
+
+
 def test_claim_is_exclusive_and_records_attempt(session: Session) -> None:
     repository = JobRepository(session)
     create_job(repository)

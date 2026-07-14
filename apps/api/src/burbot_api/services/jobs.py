@@ -50,7 +50,9 @@ class JobService:
         ).encode()
         return hashlib.sha256(payload).hexdigest()
 
-    def submit(self, request: SubmissionRequest) -> SubmissionResponse:
+    def submit(
+        self, request: SubmissionRequest, *, owner_subject: str = "local-development"
+    ) -> SubmissionResponse:
         if self.environment == "production" and any(
             document.failure.mode is not FailureMode.NONE for document in request.documents
         ):
@@ -67,6 +69,7 @@ class JobService:
         with self.session_factory.begin() as session:
             repository = JobRepository(session)
             job, _ = repository.create_or_get_job(
+                owner_subject=owner_subject,
                 idempotency_key=request.idempotency_key,
                 payload_fingerprint=self.fingerprint(request),
                 documents=documents,
@@ -93,9 +96,11 @@ class JobService:
                 with self.session_factory.begin() as marking_session:
                     JobRepository(marking_session).mark_intent_delivered(intent_id, now=now)
 
-    def get_progress(self, job_id: UUID) -> JobProgress:
+    def get_progress(
+        self, job_id: UUID, *, owner_subject: str = "local-development"
+    ) -> JobProgress:
         with self.session_factory() as session:
-            job = JobRepository(session).get_job(job_id)
+            job = JobRepository(session).get_job(job_id, owner_subject=owner_subject)
             if job is None:
                 raise JobNotFoundError
             documents = list(
@@ -128,13 +133,17 @@ class JobService:
                 ],
             )
 
-    def replay(self, job_id: UUID) -> SubmissionResponse:
+    def replay(
+        self, job_id: UUID, *, owner_subject: str = "local-development"
+    ) -> SubmissionResponse:
         now = self.now()
         with self.session_factory.begin() as session:
-            job = JobRepository(session).get_job(job_id)
+            job = JobRepository(session).get_job(job_id, owner_subject=owner_subject)
             if job is None:
                 raise JobNotFoundError
-            JobRepository(session).create_replay_intent(job_id=job_id, now=now)
+            JobRepository(session).create_replay_intent(
+                job_id=job_id, owner_subject=owner_subject, now=now
+            )
             job.status = "queued"
         try:
             self._publish_pending(job_id, now=now)

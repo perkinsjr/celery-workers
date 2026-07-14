@@ -35,6 +35,7 @@ class TimestampMixin:
 class Job(TimestampMixin, Base):
     __tablename__ = "jobs"
     __table_args__ = (
+        UniqueConstraint("owner_subject", "idempotency_key", name="uq_job_owner_idempotency"),
         CheckConstraint("total_documents > 0", name="ck_jobs_total_positive"),
         CheckConstraint(
             "completed_documents >= 0 AND failed_documents >= 0",
@@ -47,7 +48,8 @@ class Job(TimestampMixin, Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    owner_subject: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
     payload_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="queued", nullable=False)
     total_documents: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -157,6 +159,7 @@ class DispatchIntent(TimestampMixin, Base):
 class IdempotencyTombstone(Base):
     __tablename__ = "idempotency_tombstones"
 
+    owner_subject: Mapped[str] = mapped_column(String(255), primary_key=True)
     idempotency_key: Mapped[str] = mapped_column(String(128), primary_key=True)
     payload_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     original_job_id: Mapped[UUID] = mapped_column(nullable=False)

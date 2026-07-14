@@ -24,6 +24,10 @@ curl -X POST http://localhost:8000/v1/jobs \
 
 Poll `GET /v1/jobs/{job_id}`. Local Grafana and Prometheus are exposed on ports 3000 and 9090.
 All `/v1/jobs` operations require the configured bearer key; health endpoints remain unauthenticated.
+
+On Unkey Deploy, set `BURBOT_AUTH_MODE=unkey_sentinel`. Sentinel verifies the caller's Unkey API
+key, permissions, and rate limits before forwarding the request. Burbot reads the verified
+`X-Unkey-Principal` header and scopes jobs and idempotency keys to its `subject`.
 Stop the stack with `docker compose -f deploy/compose/compose.yaml down -v`.
 
 ## Develop

@@ -12,6 +12,9 @@ def test_container_is_multi_stage_non_root_and_exec_driven() -> None:
     for workspace in ("apps", "packages", "workers"):
         assert f"/app/{workspace} /app/{workspace}" in dockerfile
     assert 'ENTRYPOINT ["/usr/local/bin/burbot-entrypoint"]' in dockerfile
+    assert 'CMD ["api"]' in dockerfile
+    assert "ca-certificates" in dockerfile
+    assert "${PORT:-8080}" in entrypoint
     for role in ("api", "ingest", "enrichment", "maintenance", "scheduler", "migrate"):
         assert role in entrypoint
     assert "exec " in entrypoint
@@ -39,6 +42,7 @@ def test_compose_defines_complete_local_topology() -> None:
         assert service in compose
     assert "service_completed_successfully" in compose
     assert "stop_grace_period: 6m" in compose
+    assert "PORT: 8000" in compose
 
 
 def test_kubernetes_base_has_independent_hardened_roles_and_external_dependencies() -> None:

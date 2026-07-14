@@ -6,16 +6,20 @@ from burbot_persistence import (
     IdempotencyConflictError,
     InvalidTransitionError,
 )
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 
-from ..dependencies import JobServiceDependency, require_api_key
+from ..dependencies import JobServiceDependency, PrincipalDependency
 from ..services import JobNotFoundError, PublicationError
 
 router = APIRouter(
     prefix="/v1/jobs",
     tags=["jobs"],
-    dependencies=[Depends(require_api_key)],
 )
+
+
+def require_permission(principal: PrincipalDependency, permission: str) -> None:
+    if permission not in principal.permissions:
+        raise HTTPException(status_code=403, detail=f"missing permission: {permission}")
 
 
 def publication_failure(error: PublicationError) -> HTTPException:
@@ -26,9 +30,14 @@ def publication_failure(error: PublicationError) -> HTTPException:
 
 
 @router.post("", response_model=SubmissionResponse, status_code=status.HTTP_202_ACCEPTED)
-def submit_job(request: SubmissionRequest, service: JobServiceDependency) -> SubmissionResponse:
+def submit_job(
+    request: SubmissionRequest,
+    service: JobServiceDependency,
+    principal: PrincipalDependency,
+) -> SubmissionResponse:
+    require_permission(principal, "documents.submit")
     try:
-        return service.submit(request)
+        return service.submit(request, owner_subject=principal.subject)
     except IdempotencyConflictError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
     except ExpiredResourceError as error:
@@ -48,9 +57,12 @@ def submit_job(request: SubmissionRequest, service: JobServiceDependency) -> Sub
 
 
 @router.get("/{job_id}", response_model=JobProgress)
-def get_job(job_id: UUID, service: JobServiceDependency) -> JobProgress:
+def get_job(
+    job_id: UUID, service: JobServiceDependency, principal: PrincipalDependency
+) -> JobProgress:
+    require_permission(principal, "documents.read")
     try:
-        return service.get_progress(job_id)
+        return service.get_progress(job_id, owner_subject=principal.subject)
     except JobNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="job not found"
@@ -58,9 +70,12 @@ def get_job(job_id: UUID, service: JobServiceDependency) -> JobProgress:
 
 
 @router.post("/{job_id}/replay", response_model=SubmissionResponse, status_code=202)
-def replay_job(job_id: UUID, service: JobServiceDependency) -> SubmissionResponse:
+def replay_job(
+    job_id: UUID, service: JobServiceDependency, principal: PrincipalDependency
+) -> SubmissionResponse:
+    require_permission(principal, "documents.replay")
     try:
-        return service.replay(job_id)
+        return service.replay(job_id, owner_subject=principal.subject)
     except JobNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="job not found"

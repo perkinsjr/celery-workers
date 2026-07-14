@@ -9,6 +9,7 @@ from .api import (
     SyntheticDocument,
 )
 from .enums import DocumentStatus, FailureMode, JobStatus, QueueName, StageName
+from .principal import UnkeyPrincipal
 from .settings import Settings
 from .tasks import CorrelationContext, TaskEnvelope
 
@@ -29,4 +30,5 @@ __all__ = [
     "SubmissionResponse",
     "SyntheticDocument",
     "TaskEnvelope",
+    "UnkeyPrincipal",
 ]

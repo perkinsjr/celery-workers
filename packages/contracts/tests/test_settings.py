@@ -26,3 +26,22 @@ def test_complete_production_settings_are_valid() -> None:
     )
 
     assert settings.environment == "production"
+
+
+def test_generic_postgres_urls_select_the_installed_psycopg_v3_driver() -> None:
+    settings = Settings(database_url="postgresql://user:pass@db/burbot", _env_file=None)
+
+    assert settings.database_url == "postgresql+psycopg://user:pass@db/burbot"
+
+
+def test_sentinel_production_does_not_require_fallback_api_key() -> None:
+    settings = Settings(
+        environment="production",
+        auth_mode="unkey_sentinel",
+        database_url="postgresql+psycopg://user:pass@db/burbot",
+        broker_url="redis://redis:6379/0",
+        otel_exporter_endpoint="http://otel-collector:4317",
+        _env_file=None,
+    )
+
+    assert settings.api_key is None

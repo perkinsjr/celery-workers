@@ -48,6 +48,7 @@ class JobRepository:
     def create_or_get_job(
         self,
         *,
+        owner_subject: str = "local-development",
         idempotency_key: str,
         payload_fingerprint: str,
         documents: list[dict[str, object]],
@@ -55,17 +56,23 @@ class JobRepository:
     ) -> tuple[Job, bool]:
         self.session.execute(
             delete(IdempotencyTombstone).where(
+                IdempotencyTombstone.owner_subject == owner_subject,
                 IdempotencyTombstone.idempotency_key == idempotency_key,
                 IdempotencyTombstone.expires_at <= now,
             )
         )
-        tombstone = self.session.get(IdempotencyTombstone, idempotency_key)
+        tombstone = self.session.get(IdempotencyTombstone, (owner_subject, idempotency_key))
         if tombstone is not None:
             if tombstone.payload_fingerprint != payload_fingerprint:
                 raise IdempotencyConflictError("idempotency key was used with another payload")
             else:
                 raise ExpiredResourceError(tombstone.original_job_id)
-        existing = self.session.scalar(select(Job).where(Job.idempotency_key == idempotency_key))
+        existing = self.session.scalar(
+            select(Job).where(
+                Job.owner_subject == owner_subject,
+                Job.idempotency_key == idempotency_key,
+            )
+        )
         if existing is not None:
             if existing.payload_fingerprint != payload_fingerprint:
                 raise IdempotencyConflictError("idempotency key was used with another payload")
@@ -74,6 +81,7 @@ class JobRepository:
         try:
             with self.session.begin_nested():
                 job = Job(
+                    owner_subject=owner_subject,
                     idempotency_key=idempotency_key,
                     payload_fingerprint=payload_fingerprint,
                     total_documents=len(documents),
@@ -107,7 +115,12 @@ class JobRepository:
                     self.session.add_all((execution, intent))
                 self.session.flush()
         except IntegrityError:
-            winner = self.session.scalar(select(Job).where(Job.idempotency_key == idempotency_key))
+            winner = self.session.scalar(
+                select(Job).where(
+                    Job.owner_subject == owner_subject,
+                    Job.idempotency_key == idempotency_key,
+                )
+            )
             if winner is None:
                 raise
             if winner.payload_fingerprint != payload_fingerprint:
@@ -215,8 +228,12 @@ class JobRepository:
             )
         )
 
-    def get_job(self, job_id: UUID) -> Job | None:
-        return self.session.get(Job, job_id)
+    def get_job(self, job_id: UUID, *, owner_subject: str | None = None) -> Job | None:
+        if owner_subject is None:
+            return self.session.get(Job, job_id)
+        return self.session.scalar(
+            select(Job).where(Job.id == job_id, Job.owner_subject == owner_subject)
+        )
 
     def pending_intents(self, *, job_id: UUID, now: datetime) -> list[DispatchIntent]:
         return list(
@@ -255,8 +272,14 @@ class JobRepository:
             )
         )
 
-    def create_replay_intent(self, *, job_id: UUID, now: datetime) -> DispatchIntent:
-        job = self.session.get(Job, job_id)
+    def create_replay_intent(
+        self,
+        *,
+        job_id: UUID,
+        now: datetime,
+        owner_subject: str | None = None,
+    ) -> DispatchIntent:
+        job = self.get_job(job_id, owner_subject=owner_subject)
         if job is None:
             raise LookupError("job not found")
         if job.status == "expiring":
@@ -343,6 +366,7 @@ class JobRepository:
             self.session.flush()
             self.session.add(
                 IdempotencyTombstone(
+                    owner_subject=job.owner_subject,
                     idempotency_key=job.idempotency_key,
                     payload_fingerprint=job.payload_fingerprint,
                     original_job_id=job.id,

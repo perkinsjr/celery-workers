@@ -13,7 +13,12 @@ def test_durable_tables_and_uniqueness_guards_are_declared() -> None:
     }
 
     jobs = Base.metadata.tables["jobs"]
-    assert jobs.c.idempotency_key.unique
+    job_constraints = {
+        tuple(column.name for column in constraint.columns)
+        for constraint in jobs.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+    assert ("owner_subject", "idempotency_key") in job_constraints
 
     execution_constraints = {
         tuple(column.name for column in constraint.columns)

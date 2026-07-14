@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
 
-role="${BURBOT_ROLE:-api}"
+role="${BURBOT_ROLE:-${1:-api}}"
 case "$role" in
   api)
-    exec uvicorn burbot_api.production:app --host 0.0.0.0 --port "${PORT:-8000}" ;;
+    exec uvicorn burbot_api.production:app --host 0.0.0.0 --port "${PORT:-8080}" ;;
   ingest|enrichment|maintenance)
     exec celery -A burbot_workers.app:celery_app worker \
       --loglevel="${BURBOT_LOG_LEVEL:-INFO}" --queues="$role" \

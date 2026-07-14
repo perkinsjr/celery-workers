@@ -1,4 +1,6 @@
 .env
+.unkey-state.json
+.unkey-test-key
 .venv/
 __pycache__/
 .pytest_cache/
@@ -8,4 +10,3 @@ __pycache__/
 htmlcov/
 dist/
 *.egg-info/
-

@@ -5,6 +5,7 @@ x-app: &app
   image: burbot:local
   environment: &app-env
     BURBOT_ENVIRONMENT: local
+    BURBOT_AUTH_MODE: local_bearer
     BURBOT_DATABASE_URL: postgresql+psycopg://burbot:burbot@postgres:5432/burbot
     BURBOT_BROKER_URL: redis://redis:6379/0
     BURBOT_API_KEY: local-development-key
@@ -55,6 +56,7 @@ services:
       <<: *app-env
       BURBOT_ROLE: api
       BURBOT_SERVICE_NAME: burbot-api
+      PORT: 8000
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}

@@ -11,7 +11,10 @@ COPY workers ./workers
 RUN uv sync --frozen --all-packages --no-dev
 
 FROM python:3.12.11-slim-bookworm AS runtime
-RUN groupadd --system --gid 10001 burbot \
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 burbot \
     && useradd --system --uid 10001 --gid burbot --home-dir /app burbot
 WORKDIR /app
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
@@ -24,3 +27,4 @@ COPY --chown=burbot:burbot migrations ./migrations
 COPY --chown=burbot:burbot scripts/container-entrypoint.sh /usr/local/bin/burbot-entrypoint
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/burbot-entrypoint"]
+CMD ["api"]

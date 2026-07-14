@@ -37,3 +37,20 @@ one; its `Recreate` rollout strategy prevents overlapping beat instances. Scale 
 oldest-message age, stage latency, CPU, and database saturation—not a
 single global worker count. Worker termination grace is longer than the task limit; late ack,
 leases, redelivery, and fencing remain the recovery boundary.
+
+## Unkey Deploy
+
+The image satisfies Unkey's container contract: it reads `PORT` with an `8080` fallback, has an
+exec-form `CMD`, runs one foreground process, forwards `SIGTERM`, runs as a non-root user, and uses
+`/tmp` for writable scheduler state. Deploy the same image as separate API, ingest, enrichment,
+maintenance, and scheduler apps by assigning `BURBOT_ROLE` per app.
+
+For the API app, set `BURBOT_AUTH_MODE=unkey_sentinel` and do not set `BURBOT_API_KEY`. Configure an
+API-key authentication policy in Sentinel for `/v1/*`, then add rate-limit and permission policies.
+Sentinel strips client-supplied `X-Unkey-Principal` values and forwards its verified Principal.
+Burbot validates that Principal, requires `documents.submit`, `documents.read`, or
+`documents.replay` for the corresponding route, and scopes jobs and idempotency keys to the
+Principal `subject`.
+
+Local Compose continues to use `BURBOT_AUTH_MODE=local_bearer` with
+`BURBOT_API_KEY=local-development-key`; that mode is for development only.
