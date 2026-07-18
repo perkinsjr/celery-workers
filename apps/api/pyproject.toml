@@ -17,7 +17,7 @@ burbot-persistence = { workspace = true }
 burbot-telemetry = { workspace = true }
 
 [dependency-groups]
-test = ["httpx==0.28.1", "pytest==8.4.1"]
+test = ["httpx==0.28.1", "pytest==9.1.1"]
 
 [build-system]
 requires = ["hatchling"]
