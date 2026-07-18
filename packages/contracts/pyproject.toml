@@ -3,7 +3,7 @@ name = "burbot-contracts"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "pydantic==2.11.7",
+  "pydantic==2.13.4",
   "pydantic-settings==2.10.1",
 ]
 
