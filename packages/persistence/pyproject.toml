@@ -5,7 +5,7 @@ requires-python = ">=3.12"
 dependencies = [
   "alembic==1.16.4",
   "burbot-contracts",
-  "psycopg[binary]==3.2.9",
+  "psycopg[binary]==3.3.4",
   "sqlalchemy==2.0.42",
 ]
 
